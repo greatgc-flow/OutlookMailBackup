@@ -1,0 +1,62 @@
+Public Sub MB_01_RunBackup()
+    Static probePassed As Boolean
+    Dim stage As String, detail As String, n As Long
+    Dim fso As Object, store As Outlook.Store, root As Outlook.Folder
+    Dim savedCalendar As Long, calendarEntered As Boolean
+    Dim ownsProbe As Boolean
+    If gBusy Then
+        gCancel = True
+        Debug.Print "Cancellation requested. The current safe unit will finish first."
+        Exit Sub
+    End If
+    On Error GoTo Failed
+    stage = "Idle resource check"
+    If Not MBT_ResourcesClean(detail) Then
+        MsgBox detail, vbExclamation, "Mail Backup " & MB_VERSION
+        Exit Sub
+    End If
+    If Not probePassed Then
+        gBusy = True: ownsProbe = True: gCancel = False
+        stage = "Gregorian calendar"
+        MBC_EnterGregorian savedCalendar, calendarEntered
+        stage = "Outlook default store"
+        Set store = Application.Session.DefaultStore
+        If store Is Nothing Then Err.Raise MB_ERR + 702, , "Default Outlook store is unavailable."
+        If Len(store.StoreID) = 0 Then Err.Raise MB_ERR + 702, , "Default store has no ID."
+        Set root = store.GetRootFolder
+        If root Is Nothing Then Err.Raise MB_ERR + 702, , "Default store root is unavailable."
+        stage = "Disposable workspace"
+        Set fso = CreateObject("Scripting.FileSystemObject")
+        mbtScratchParent = MBT_SelectTestParent(fso, 1)
+        stage = "Native helper and no-overwrite probe"
+        If Not MBT_HelperSelfTest(detail) Then Err.Raise MB_ERR + 720, , detail
+        stage = "Probe cleanup"
+        MBC_LeaveGregorian savedCalendar, calendarEntered
+        mbtScratchParent = ""
+        MBH_ReleaseCrypto
+        If Not MBT_ResourcesClean(detail) Then Err.Raise MB_ERR + 720, , detail
+        gBusy = False: ownsProbe = False
+        If gCancel Then Exit Sub
+        probePassed = True
+    End If
+    gAutoTestReport = ""
+    stage = "Automatic backup"
+    MB_Run "AUTO", False, True, False
+    Exit Sub
+Failed:
+    n = Err.Number: detail = Err.Description
+    If ownsProbe Then
+        On Error Resume Next
+        Err.Clear
+        MBC_LeaveGregorian savedCalendar, calendarEntered
+        MBT_NoteCleanup "Calendar restore", Err.Number, Err.Description
+        mbtScratchParent = ""
+        Err.Clear
+        MBH_ReleaseCrypto
+        MBT_NoteCleanup "Probe crypto release", Err.Number, Err.Description
+        gBusy = False
+        On Error GoTo 0
+    End If
+    MsgBox "Stopped at: " & stage & vbCrLf & "Error " & CStr(n) & ": " & detail, _
+           vbExclamation, "Mail Backup " & MB_VERSION
+End Sub
