@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> int:
     gates = (
         ("tools/build.py", "--check"),
+        ("tools/build_compact.py", "--check"),
         ("tools/validate.py",),
         ("tools/release_evidence.py",),
         ("-m", "unittest", "discover", "-s", "development", "-p", "test_validation_tools.py"),
